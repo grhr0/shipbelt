@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>shipbelt</title>
+  <clipPath id="tile"><rect width="32" height="32" rx="8"/></clipPath>
+  <g clip-path="url(#tile)">
+    <rect width="32" height="32" fill="#0E1B2C"/>
+    <g transform="rotate(-38 16 16)">
+      <rect x="-10" y="12.75" width="52" height="6.5" fill="#FFC21A"/>
+      <rect x="8.5" y="9.5" width="15" height="13" rx="3.5" fill="#F6F5F1"/>
+      <rect x="11.5" y="14.25" width="9" height="3.5" rx="1.75" fill="#0E1B2C"/>
+    </g>
+  </g>
+</svg>

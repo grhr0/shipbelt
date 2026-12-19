@@ -1,0 +1,9 @@
+# Keeps the actions in .github/workflows and action.yml up to date. They are pinned to
+# commit SHAs (a tag can be moved to other code); Dependabot updates the SHA and the
+# version comment together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/workflows"]
+    schedule:
+      interval: monthly

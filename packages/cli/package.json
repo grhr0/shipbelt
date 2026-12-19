@@ -1,0 +1,46 @@
+{
+  "name": "shipbelt",
+  "version": "0.1.0",
+  "description": "Find leaked keys, open databases and other launch-day security mistakes in apps built with AI tools. Explains each problem in plain English or Polish and gives you a prompt to fix it.",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "secrets",
+    "supabase",
+    "firebase",
+    "row-level-security",
+    "vibe-coding",
+    "lovable",
+    "bolt",
+    "cursor",
+    "sarif",
+    "cli"
+  ],
+  "homepage": "https://github.com/grhr0/shipbelt#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/grhr0/shipbelt.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/grhr0/shipbelt/issues"
+  },
+  "type": "module",
+  "bin": {
+    "shipbelt": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@shipbelt/core": "0.1.0",
+    "tsup": "^9.0.0"
+  }
+}

@@ -1,0 +1,4 @@
+# The built-in sample app ("tasknest") is vulnerable on purpose: its files are
+# written here as strings, and `npm run dogfood` writes them out as projects.
+packages/core/src/sample/
+fixtures/.generated/

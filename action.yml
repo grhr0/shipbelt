@@ -1,0 +1,157 @@
+name: shipbelt
+description: >-
+  Finds leaked keys, Supabase tables without Row Level Security, open Firebase rules and
+  other launch-day security mistakes in apps built with AI tools. Prints a report, adds it
+  to the job summary and (by default) uploads the findings to GitHub code scanning, which
+  needs `permissions: security-events: write` (and `actions: read` in private
+  repositories, which also need GitHub Code Security) in your workflow.
+author: grhr0
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  path:
+    description: Folder to scan, relative to the repository root.
+    required: false
+    default: "."
+  lang:
+    description: "Report language: en or pl."
+    required: false
+    default: en
+  fail-on:
+    description: "Fail the job when there are findings at this level or above: critical, warning or none."
+    required: false
+    default: critical
+  sarif:
+    description: >-
+      "true" to write shipbelt.sarif and upload it to GitHub code scanning (Security → Code
+      scanning). The upload runs even when the scan fails the job, and it needs
+      `permissions: security-events: write`. Private repositories also need `actions: read`
+      and GitHub Code Security; without it the upload fails with a warning and the job
+      summary still has the report. Set to "false" to skip it.
+    required: false
+    default: "true"
+  version:
+    description: >-
+      Which shipbelt to run. Empty (the default): the version this action was released
+      with, so pinning the action (e.g. @v0.1.0) also pins the checks. "latest", an npm
+      version such as "0.1.0", or "local" to run this repository's own build
+      (packages/cli/dist/cli.js, for shipbelt's CI).
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: >-
+      shipbelt's exit code: 0 nothing at or above fail-on, 1 problems found, 2 the check
+      could not run (shipbelt couldn't be downloaded, a bad input, a missing or unreadable
+      folder or an internal error).
+    value: ${{ steps.scan.outputs.exit-code }}
+  sarif-file:
+    description: Path of the SARIF file, when one was written.
+    value: ${{ steps.scan.outputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run shipbelt
+      id: scan
+      shell: bash
+      # Inputs reach the script only through environment variables, never by
+      # pasting them into the script, so a crafted input can't run commands.
+      env:
+        SHIPBELT_PATH: ${{ inputs.path }}
+        SHIPBELT_LANG: ${{ inputs.lang }}
+        SHIPBELT_FAIL_ON: ${{ inputs.fail-on }}
+        SHIPBELT_SARIF: ${{ inputs.sarif }}
+        SHIPBELT_VERSION: ${{ inputs.version }}
+        SHIPBELT_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -uo pipefail
+
+        # Exit code 2 means "couldn't run", never "problems found": it is also the output.
+        cannot_run() {
+          echo "::error title=shipbelt::$1"
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 2
+        }
+
+        case "$SHIPBELT_LANG" in en|pl) ;; *) cannot_run "lang must be en or pl" ;; esac
+        case "$SHIPBELT_FAIL_ON" in critical|warning|none) ;; *) cannot_run "fail-on must be critical, warning or none" ;; esac
+        case "$SHIPBELT_SARIF" in true|false) ;; *) cannot_run "sarif must be \"true\" or \"false\"" ;; esac
+
+        if [ "$SHIPBELT_VERSION" = "local" ]; then
+          cli="$SHIPBELT_ACTION_PATH/packages/cli/dist/cli.js"
+          [ -f "$cli" ] || cannot_run "version: local needs a built CLI at $cli (run npm ci && npm run build --workspace packages/cli first)"
+        else
+          version="$SHIPBELT_VERSION"
+          if [ -z "$version" ]; then
+            version=$(node -p 'require(process.argv[1]).version' "$SHIPBELT_ACTION_PATH/packages/cli/package.json") \
+              || cannot_run "could not read this action's version; set the version input"
+          fi
+          [[ "$version" =~ ^(latest|[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] \
+            || cannot_run "version must be latest, local or a version number such as 0.1.0"
+          # Download once, before scanning, into a folder of its own: a failed download is
+          # reported as one, not as "problems found", and the scanned project's .npmrc and
+          # install scripts play no part.
+          prefix="$RUNNER_TEMP/shipbelt-cli"
+          if ! (cd "$RUNNER_TEMP" && npm install --prefix "$prefix" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund --loglevel=error "shipbelt@$version"); then
+            cannot_run "could not download shipbelt@$version from npm. Check the version input and the runner's network; nothing was scanned."
+          fi
+          cli="$prefix/node_modules/shipbelt/dist/cli.js"
+          [ -f "$cli" ] || cannot_run "shipbelt@$version was downloaded but $cli is missing"
+        fi
+        shipbelt=(node "$cli")
+
+        common=(--lang "$SHIPBELT_LANG" -- "$SHIPBELT_PATH")
+
+        # 1. The text report, in colour, in the job log. Its exit code decides the job.
+        FORCE_COLOR=1 "${shipbelt[@]}" --fail-on "$SHIPBELT_FAIL_ON" "${common[@]}"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" -ge 2 ]; then
+          echo "::error title=shipbelt::shipbelt could not run (exit code $code). See the log above."
+          exit "$code"
+        fi
+
+        # 2. The Markdown report in the job summary (GitHub allows up to 1 MiB per step).
+        summary="$RUNNER_TEMP/shipbelt-summary.md"
+        if "${shipbelt[@]}" --format markdown --fail-on none --out "$summary" "${common[@]}" > /dev/null; then
+          if [ "$(wc -c < "$summary")" -gt 1000000 ]; then
+            head -c 1000000 "$summary" >> "$GITHUB_STEP_SUMMARY"
+            printf '\n\n(The report was cut off here. Run shipbelt locally for the full report.)\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+
+        # 3. SARIF for code scanning (uploaded by the next step, even if this one fails).
+        if [ "$SHIPBELT_SARIF" = "true" ]; then
+          sarif="$RUNNER_TEMP/shipbelt.sarif"
+          if "${shipbelt[@]}" --format sarif --fail-on none --out "$sarif" "${common[@]}" > /dev/null; then
+            echo "sarif-file=$sarif" >> "$GITHUB_OUTPUT"
+          fi
+        fi
+
+        if [ "$code" -ne 0 ]; then
+          echo "::error title=shipbelt::shipbelt found problems at or above '$SHIPBELT_FAIL_ON'. The report is in the log above and in the job summary."
+        fi
+        exit "$code"
+
+    - name: Upload results to GitHub code scanning
+      id: upload
+      if: ${{ !cancelled() && inputs.sarif == 'true' && steps.scan.outputs.sarif-file != '' }}
+      # Private repositories without GitHub Code Security can't take the upload: that
+      # mustn't turn a clean scan red. The next step says what to do instead.
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: shipbelt
+
+    - name: Explain a failed upload
+      if: ${{ !cancelled() && steps.upload.outcome == 'failure' }}
+      shell: bash
+      run: |
+        echo "::warning title=shipbelt::The findings couldn't be uploaded to GitHub code scanning. In a private repository it needs GitHub Code Security and 'actions: read' in the workflow's permissions; otherwise set 'sarif: \"false\"'. The report is in the log and the job summary either way."

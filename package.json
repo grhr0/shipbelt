@@ -1,0 +1,26 @@
+{
+  "name": "shipbelt-monorepo",
+  "private": true,
+  "description": "A seatbelt for shipping vibecoded apps: finds leaked keys, open databases and other launch-day security mistakes.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run build --workspace packages/cli && npm run build --workspace apps/web",
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/core && tsc -p packages/core/test && tsc -p packages/cli && tsc -p apps/web",
+    "dogfood": "node scripts/dogfood.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
