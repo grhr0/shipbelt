@@ -82,9 +82,15 @@ files …) is left out.
    the dist-tag `next` and doesn't move `v0`.
 3. `.github/workflows/release.yml` tests the code, packs the package (its `prepack`
    script builds `dist/`), checks that the package holds a working `dist/cli.js`,
-   publishes it to npm (after a reviewer approves the `npm` environment) and moves the
-   major tag (`v0`) to the release, so `uses: grhr0/shipbelt@v0` gets it. The Action runs
-   the CLI version it was released with, so the tag and the checks always match.
+   publishes it to npm (once you approve it, see step 4) and moves the major tag (`v0`)
+   to the release, so `uses: grhr0/shipbelt@v0` gets it. The Action runs the CLI version
+   it was released with, so the tag and the checks always match.
+4. Approve the publish: in Actions, open the Release run, click **Review deployments**,
+   tick `npm` and click **Approve and deploy**. npm then publishes the package by itself,
+   with no token and without you logging in (trusted publishing). Automatic publishing
+   can't be tested any earlier: the first real test is the first release after `0.1.0`,
+   such as `0.1.1`. If something in the setup doesn't match, the publish step fails and
+   nothing is released: nothing reaches npm and `v0` doesn't move.
 
 **The very first release** can't use the workflow alone: npm only lets you set up
 trusted publishing for a package that already exists. Publish `0.1.0` by hand once from
