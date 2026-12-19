@@ -4,6 +4,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directories: ["/", "/.github/workflows"]
+    # "/" covers both .github/workflows and the root action.yml; listing
+    # .github/workflows as well would open every update twice.
+    directory: "/"
     schedule:
       interval: monthly
